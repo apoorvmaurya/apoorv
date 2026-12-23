@@ -1,14 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import emailjs from '@emailjs/browser';
 import AnimatedSection from '@/components/ui/AnimatedSection';
 import Card from '@/components/ui/Card';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import { socialLinks } from '@/lib/data/portfolio';
+import { APIError, logError } from '@/lib/errors';
 
 const contactSchema = z.object({
     name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -22,6 +24,7 @@ type ContactFormData = z.infer<typeof contactSchema>;
 export default function Contact() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitStatus, setSubmitStatus] = useState<'success' | 'error' | null>(null);
+    const honeypotRef = useRef<HTMLInputElement>(null);
 
     const githubLink = socialLinks.find((l) => l.name === 'GitHub');
     const linkedinLink = socialLinks.find((l) => l.name === 'LinkedIn');
@@ -37,22 +40,64 @@ export default function Contact() {
         reValidateMode: 'onBlur',
     });
 
-    const onSubmit = (data: ContactFormData) => {
+    const onSubmit = async (data: ContactFormData) => {
         setIsSubmitting(true);
         setSubmitStatus(null);
 
-        try {
-            const subject = encodeURIComponent(`[Portfolio Contact] ${data.subject} - from ${data.name}`);
-            const body = encodeURIComponent(
-                `Hi Apoorv,\n\n${data.message}\n\n---\nSender: ${data.name}\nEmail: ${data.email}`
-            );
-            const mailtoUrl = `mailto:apoorvmauryaapoorv@gmail.com?subject=${subject}&body=${body}`;
+        if (honeypotRef.current?.value) {
+            setSubmitStatus('success');
+            reset();
+            honeypotRef.current.value = '';
+            setIsSubmitting(false);
+            return;
+        }
 
-            window.location.href = mailtoUrl;
+        const serviceId = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
+        const templateId = process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID;
+        const publicKey = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
+
+        if (!serviceId || !templateId || !publicKey) {
+            const missingVars: string[] = [];
+            if (!serviceId) missingVars.push('NEXT_PUBLIC_EMAILJS_SERVICE_ID');
+            if (!templateId) missingVars.push('NEXT_PUBLIC_EMAILJS_TEMPLATE_ID');
+            if (!publicKey) missingVars.push('NEXT_PUBLIC_EMAILJS_PUBLIC_KEY');
+            console.error(`Missing EmailJS environment variable(s): ${missingVars.join(', ')}`);
+            setSubmitStatus('error');
+            setIsSubmitting(false);
+            return;
+        }
+
+        try {
+            await emailjs.send(
+                serviceId,
+                templateId,
+                {
+                    from_name: data.name,
+                    from_email: data.email,
+                    subject: data.subject,
+                    message: data.message,
+                },
+                publicKey
+            );
+
             setSubmitStatus('success');
             reset();
         } catch (error) {
-            console.error('Contact form submission error:', error);
+            const status =
+                typeof error === 'object' && error !== null && 'status' in error
+                    ? (error as { status?: unknown }).status
+                    : undefined;
+            const text =
+                typeof error === 'object' && error !== null && 'text' in error
+                    ? (error as { text?: unknown }).text
+                    : error instanceof Error
+                      ? error.message
+                      : 'Unknown error';
+            const errorMessage = `EmailJS send failed (status: ${String(status ?? 'unknown')}, text: ${String(text ?? 'unknown')})`;
+            logError(
+                typeof status === 'number' ? new APIError(errorMessage, status) : new Error(errorMessage),
+                'Contact form submission'
+            );
             setSubmitStatus('error');
         } finally {
             setIsSubmitting(false);
@@ -105,29 +150,25 @@ export default function Contact() {
 
                 <div className="max-w-2xl mx-auto">
                     <AnimatedSection delay={0.2}>
-                        {/* Visible Destination Banner */}
-                        <div className="mb-6 p-4 rounded-xl bg-[#18181B] border border-[#2E2E32] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-lg bg-[#F0B35A]/15 border border-[#F0B35A]/30 flex items-center justify-center text-[#F0B35A] flex-shrink-0">
-                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                    </svg>
-                                </div>
-                                <div>
-                                    <p className="text-[11px] text-[#A1A1AA] uppercase tracking-wider font-semibold">Form Destination</p>
-                                    <p className="text-sm font-mono font-medium text-[#F4F4F5]">apoorvmauryaapoorv@gmail.com</p>
-                                </div>
-                            </div>
-                            <a
-                                href="mailto:apoorvmauryaapoorv@gmail.com"
-                                className="inline-flex items-center justify-center text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-[#F0B35A] text-[#111111] hover:bg-[#E5A448] transition-colors self-start sm:self-auto"
-                            >
-                                Open in Email Client
-                            </a>
-                        </div>
-
                         <Card>
-                            <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+                            <form
+                                method="post"
+                                action="mailto:apoorvmauryaapoorv@gmail.com"
+                                onSubmit={handleSubmit(onSubmit)}
+                                className="space-y-6 relative"
+                                noValidate
+                            >
+                                <input
+                                    ref={honeypotRef}
+                                    type="text"
+                                    name="company"
+                                    tabIndex={-1}
+                                    autoComplete="off"
+                                    aria-hidden="true"
+                                    suppressHydrationWarning={true}
+                                    className="absolute -left-[9999px] top-0 w-px h-px overflow-hidden opacity-0 pointer-events-none"
+                                />
+
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                                     <Input
                                         label="Name"
@@ -181,13 +222,13 @@ export default function Contact() {
 
                                 {submitStatus === 'success' && (
                                     <div className="p-4 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm text-center">
-                                        Opening your email client addressed to <span className="font-mono text-[#F4F4F5]">apoorvmauryaapoorv@gmail.com</span>. If your client didn&apos;t open automatically, please click &quot;Open in Email Client&quot; above.
+                                        Message sent successfully! Thank you for reaching out — I&apos;ll get back to you within 24 hours.
                                     </div>
                                 )}
 
                                 {submitStatus === 'error' && (
                                     <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm text-center">
-                                        Failed to open email client. Please reach out directly to <a href="mailto:apoorvmauryaapoorv@gmail.com" className="underline font-mono">apoorvmauryaapoorv@gmail.com</a>.
+                                        Failed to send message. Please try again or reach out directly to <a href="mailto:apoorvmauryaapoorv@gmail.com" className="underline font-mono">apoorvmauryaapoorv@gmail.com</a>.
                                     </div>
                                 )}
                             </form>

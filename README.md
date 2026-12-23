@@ -176,6 +176,11 @@ Create a `.env.local` file in the root directory with the following variables:
 # Groq Cloud API Configuration (Required for live chatbot inference)
 GROQ_API_KEY=your_groq_api_key_here
 GROQ_MODEL=openai/gpt-oss-20b
+
+# EmailJS Configuration (Required for contact form)
+NEXT_PUBLIC_EMAILJS_SERVICE_ID=your_service_id
+NEXT_PUBLIC_EMAILJS_TEMPLATE_ID=your_template_id
+NEXT_PUBLIC_EMAILJS_PUBLIC_KEY=your_public_key
 ```
 
 #### Getting API Keys
@@ -185,6 +190,11 @@ GROQ_MODEL=openai/gpt-oss-20b
 2. Sign in with your account
 3. Create a new API key
 4. Copy the key to your `.env.local` file
+
+**EmailJS Keys:**
+1. Visit [EmailJS Dashboard](https://dashboard.emailjs.com/)
+2. Copy your **Service ID** (`NEXT_PUBLIC_EMAILJS_SERVICE_ID`), **Template ID** (`NEXT_PUBLIC_EMAILJS_TEMPLATE_ID`), and **Public Key** (`NEXT_PUBLIC_EMAILJS_PUBLIC_KEY`)
+3. Add all three values to your `.env.local` file (your EmailJS template should expect `from_name`, `from_email`, `subject`, and `message`)
 
 ---
 
